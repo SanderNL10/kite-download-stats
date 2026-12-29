@@ -1,6 +1,7 @@
 """Renders the stats card as a PNG with headless Chrome."""
 import base64
 import html
+import os
 import pathlib
 import shutil
 import subprocess
@@ -49,6 +50,7 @@ def card_html(rows):
     peak = max([n for r in rows for _, n in r["days"]] + [1])
     total = sum(r["total"] for r in rows)
     return f"""<!doctype html><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data:">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=block">
 <style>{CSS}</style><div class="head"><div><h1>Kite Software</h1><p>Downloads on SourceForge</p></div>
 <div class="sum"><b>{total:,}</b><span>total downloads</span></div></div>{"".join(row_html(r, peak) for r in rows)}"""
@@ -71,5 +73,7 @@ def render(rows):
             [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={tmp}/profile",
              f"--window-size={WIDTH},{height}", "--virtual-time-budget=8000", f"--screenshot={out}", page.as_uri()],
             check=True, timeout=90, capture_output=True,
+            # The browser has no use for the webhook secret.
+            env={k: v for k, v in os.environ.items() if k != "DISCORD_WEBHOOK"},
         )
         return out.read_bytes()

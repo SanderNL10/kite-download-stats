@@ -3,6 +3,7 @@ import datetime as dt
 import json
 import os
 import pathlib
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -11,6 +12,8 @@ import uuid
 from card import data_uri, render
 
 SF_USER = "sandernl10"
+# SourceForge lets anyone add this user to their project, so only these are ever posted. Add new apps here.
+APPS = {"relay", "passgen-win", "loft"}
 UA = "KiteStats/1.0"
 COMPONENTS_V2 = 1 << 15
 # SourceForge titles that do not start with the app name.
@@ -21,6 +24,26 @@ def fetch(url, method="GET", body=None, content_type="application/json"):
     req = urllib.request.Request(url, body, {"User-Agent": UA, "Content-Type": content_type}, method=method)
     with urllib.request.urlopen(req, timeout=30) as r:
         return r.read()
+
+
+def webhook(name):
+    url = os.environ.get(name, "").strip().rstrip("/")
+    # urllib errors for a malformed URL print the token to the public log, so stop before the request.
+    if not re.fullmatch(r"https://((canary|ptb)\.)?discord(app)?\.com/api(/v\d+)?/webhooks/\d+/[\w-]+", url, re.ASCII):
+        sys.exit(f"{name} is not a Discord webhook URL")
+    return url
+
+
+def message_id():
+    message = os.environ.get("MESSAGE_ID", "").strip()
+    if message and not re.fullmatch(r"\d+", message, re.ASCII):
+        sys.exit("MESSAGE_ID is not a Discord message id")
+    return message
+
+
+def own_projects():
+    found = json.loads(fetch(f"https://sourceforge.net/rest/u/{SF_USER}/profile"))["projects"]
+    return [(slug, p) for p in found if (slug := p["url"].strip("/").split("/")[-1]) in APPS]
 
 
 def summarize(stats, today):
@@ -36,8 +59,7 @@ def app_name(slug, title):
 
 def collect(today):
     rows = []
-    for p in json.loads(fetch(f"https://sourceforge.net/rest/u/{SF_USER}/profile"))["projects"]:
-        slug = p["url"].strip("/").split("/")[-1]
+    for slug, p in own_projects():
         raw = fetch(f"https://sourceforge.net/projects/{slug}/files/stats/json?start_date=2026-01-01&end_date={today}")
         try:
             stats = json.loads(raw)
@@ -73,6 +95,7 @@ def build_payload(rows, now):
             {"type": 10, "content": f"Updated <t:{int(now.timestamp())}:R>"},
         ],
         "attachments": [{"id": 0, "filename": "stats.png"}],
+        "allowed_mentions": {"parse": []},
     }
 
 
@@ -93,7 +116,7 @@ def main():
     if "--preview" in sys.argv:
         pathlib.Path("preview.png").write_bytes(png)
         return
-    hook, message = os.environ["DISCORD_WEBHOOK"].strip(), os.environ.get("MESSAGE_ID", "").strip()
+    hook, message = webhook("DISCORD_WEBHOOK"), message_id()
     payload = build_payload(rows, now)
     if message:
         payload["embeds"] = None  # Discord rejects components while the old embed is still there

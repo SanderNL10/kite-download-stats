@@ -18,7 +18,7 @@ jobs:
       - run: python3 lists.py "$LIST"
         env:
           LIST: ${{ inputs.list }}
-          WEBHOOK: ${{ inputs.list == 'projects' && secrets.DISCORD_PROJECTS_WEBHOOK || secrets.DISCORD_DOWNLOADS_WEBHOOK }}
-          MESSAGE_ID: ${{ inputs.list == 'projects' && vars.PROJECTS_MESSAGE_ID || vars.DOWNLOADS_MESSAGE_ID }}
+          WEBHOOK: ${{ inputs.list == 'projects' && secrets.DISCORD_PROJECTS_WEBHOOK || inputs.list == 'downloads' && secrets.DISCORD_DOWNLOADS_WEBHOOK || '' }}
+          MESSAGE_ID: ${{ inputs.list == 'projects' && vars.PROJECTS_MESSAGE_ID || inputs.list == 'downloads' && vars.DOWNLOADS_MESSAGE_ID || '' }}
           GITHUB_TOKEN: ${{ github.token }}
           PYTHONDONTWRITEBYTECODE: "1"

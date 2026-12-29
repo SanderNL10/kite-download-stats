@@ -1,11 +1,13 @@
 name: Restart the stats loop
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "37 * * * *"
 permissions:
   actions: write
 jobs:
   restart:
+    # Without a message id every restart would post a new card.
+    if: ${{ vars.MESSAGE_ID != '' }}
     # The "stats" concurrency group keeps this from ever creating a second loop.
     runs-on: ubuntu-latest
     timeout-minutes: 5

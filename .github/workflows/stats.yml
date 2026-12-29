@@ -43,12 +43,12 @@ jobs:
           MESSAGE_ID: ${{ vars.DOWNLOADS_MESSAGE_ID }}
   next:
     # GitHub's schedule skips runs, so each run starts the next one, even after a failed update.
-    # The environment's wait timer sets the pace. It needs a public repo, so a private one must not loop.
+    # The environment's 60 minute wait timer sets the pace. It needs a public repo, so a private one must not loop.
     needs: update
     if: ${{ !cancelled() && vars.MESSAGE_ID != '' && !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: every-5-minutes
+    environment: hourly
     permissions:
       actions: write
     steps:

@@ -5,6 +5,8 @@ import sys
 import urllib.error
 import urllib.request
 
+from stats import webhook
+
 
 def build(name, version, summary, slug, repo):
     links = [("Download", f"https://sourceforge.net/projects/{slug}/"), ("GitHub", f"https://github.com/{repo}/releases/tag/v{version}")]
@@ -23,7 +25,7 @@ def build(name, version, summary, slug, repo):
 
 def main():
     payload = build(*(os.environ[k] for k in ("NAME", "VERSION", "SUMMARY", "SLUG", "REPO")))
-    hook = os.environ["DISCORD_UPDATES_WEBHOOK"].strip()
+    hook = webhook("DISCORD_UPDATES_WEBHOOK")
     req = urllib.request.Request(
         f"{hook}?wait=true&with_components=true", json.dumps(payload).encode(),
         {"User-Agent": "KiteStats/1.0", "Content-Type": "application/json"},
