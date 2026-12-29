@@ -83,7 +83,10 @@ def main():
         pathlib.Path("preview.png").write_bytes(png)
         return
     hook, message = os.environ["DISCORD_WEBHOOK"].strip(), os.environ.get("MESSAGE_ID", "").strip()
-    body, ctype = multipart(build_payload(rows, now), png)
+    payload = build_payload(rows, now)
+    if message:
+        payload["embeds"] = None  # Discord rejects components while the old embed is still there
+    body, ctype = multipart(payload, png)
     try:
         if message:
             fetch(f"{hook}/messages/{message}?with_components=true", "PATCH", body, ctype)
