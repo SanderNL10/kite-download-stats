@@ -14,7 +14,7 @@ SF_USER = "sandernl10"
 UA = "KiteStats/1.0"
 COMPONENTS_V2 = 1 << 15
 # SourceForge titles that do not start with the app name.
-NAMES = {"kite-loft": "Kite Loft"}
+NAMES = {"loft": "Loft"}
 
 
 def fetch(url, method="GET", body=None, content_type="application/json"):

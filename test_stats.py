@@ -13,13 +13,13 @@ page = card_html(rows)
 assert "App &lt;0&gt;" in page and ">96<" in page
 empty = {"total": 0, "downloads": []}
 assert "height:0.0%" in card_html([{**rows[0], **summarize(empty, today)}])
-assert app_name("kite-loft", "File Manager - Kite Loft") == "Kite Loft"
+assert app_name("loft", "File Manager - Loft") == "Loft"
 assert app_name("relay", "Relay - Auto Clicker & Macro Recorder") == "Relay"
 print("ok")
 
 from announce import build
 
-post = build("Kite Loft", "1.0.0", "One\\nTwo", "kite-loft", "SanderNL10/kite-loft")
+post = build("Loft", "1.0.0", "One\\nTwo", "loft", "SanderNL10/Loft")
 assert post["embeds"][0]["description"] == "One\nTwo"
 assert [b["url"] for b in post["components"][0]["components"]] == [
-    "https://sourceforge.net/projects/kite-loft/", "https://github.com/SanderNL10/kite-loft/releases/tag/v1.0.0"]
+    "https://sourceforge.net/projects/loft/", "https://github.com/SanderNL10/Loft/releases/tag/v1.0.0"]
