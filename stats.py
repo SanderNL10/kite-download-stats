@@ -13,6 +13,8 @@ from card import data_uri, render
 SF_USER = "sandernl10"
 UA = "KiteStats/1.0"
 COMPONENTS_V2 = 1 << 15
+# SourceForge titles that do not start with the app name.
+NAMES = {"kite-loft": "Kite Loft"}
 
 
 def fetch(url, method="GET", body=None, content_type="application/json"):
@@ -28,6 +30,10 @@ def summarize(stats, today):
     return {"total": stats["total"], "week": sum(n for _, n in days[-7:]), "days": days}
 
 
+def app_name(slug, title):
+    return NAMES.get(slug) or title.split(" - ")[0]
+
+
 def collect(today):
     rows = []
     for p in json.loads(fetch(f"https://sourceforge.net/rest/u/{SF_USER}/profile"))["projects"]:
@@ -40,7 +46,7 @@ def collect(today):
         except urllib.error.HTTPError:
             icon = None  # project without an icon: the card shows its first letter
         rows.append({
-            "name": p["name"].split(" - ")[0],
+            "name": app_name(slug, p["name"]),
             "summary": p["summary"] or "",
             "url": f"https://sourceforge.net/projects/{slug}/",
             "icon": icon,

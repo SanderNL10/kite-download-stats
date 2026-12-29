@@ -1,0 +1,28 @@
+name: Announce a release
+on:
+  workflow_dispatch:
+    inputs:
+      name: { description: App name, required: true }
+      version: { description: Version without v, required: true }
+      summary: { description: Short text. Use \n for a new line, required: true }
+      slug: { description: SourceForge short name, required: true }
+      repo: { description: GitHub owner/name, required: true }
+permissions: {}
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 announce.py
+        env:
+          DISCORD_UPDATES_WEBHOOK: ${{ secrets.DISCORD_UPDATES_WEBHOOK }}
+          NAME: ${{ inputs.name }}
+          VERSION: ${{ inputs.version }}
+          SUMMARY: ${{ inputs.summary }}
+          SLUG: ${{ inputs.slug }}
+          REPO: ${{ inputs.repo }}
