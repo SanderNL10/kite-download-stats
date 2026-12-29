@@ -32,3 +32,10 @@ post = build("Loft", "1.0.0", "One\\nTwo", "loft", "SanderNL10/Loft")
 assert post["embeds"][0]["description"] == "One\nTwo"
 assert [b["url"] for b in post["components"][0]["components"]] == [
     "https://sourceforge.net/projects/loft/", "https://github.com/SanderNL10/Loft/releases/tag/v1.0.0"]
+
+import projects
+
+p = projects.build_payload([("loft", "File Manager - Loft", "s"), ("new-app", "New App - x", "Short text"), ("relay", "Relay - x", "s")], lambda repo: "v9.9")
+texts = [c["components"][0]["components"][0]["content"] for c in p["components"][1:-1]]
+assert [t.split("\n")[0] for t in texts] == ["### ⚡ Relay v9.9", "### 📁 Loft v9.9", "### New App"]
+assert texts[2].endswith("Short text")
