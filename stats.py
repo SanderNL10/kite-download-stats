@@ -2,78 +2,97 @@
 import datetime as dt
 import json
 import os
+import pathlib
 import sys
 import urllib.error
 import urllib.request
+import uuid
+
+from card import data_uri, render
 
 SF_USER = "sandernl10"
 UA = "KiteStats/1.0"
+COMPONENTS_V2 = 1 << 15
 
 
-def request(url, method="GET", body=None):
-    data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(
-        url, data, {"User-Agent": UA, "Content-Type": "application/json"}, method=method
-    )
+def fetch(url, method="GET", body=None, content_type="application/json"):
+    req = urllib.request.Request(url, body, {"User-Agent": UA, "Content-Type": content_type}, method=method)
     with urllib.request.urlopen(req, timeout=30) as r:
-        return json.load(r)
+        return r.read()
 
 
 def summarize(stats, today):
-    days = {d[:10]: n for d, n in stats["downloads"]}
-    week = {str(today - dt.timedelta(days=i)) for i in range(7)}
-    return {
-        "total": stats["total"],
-        "week": sum(n for d, n in days.items() if d in week),
-        "today": days.get(str(today), 0),
-    }
-
-
-def build_embed(rows, now):
-    fields = [
-        {
-            "name": f"📦・{r['name']}",
-            "value": f"**{r['total']:,}** total\n{r['week']:,} last 7 days\n{r['today']:,} today\n[Download]({r['url']})",
-            "inline": True,
-        }
-        for r in rows
-    ]
-    return {
-        "title": "📊・SourceForge downloads",
-        "description": f"**{sum(r['total'] for r in rows):,}** downloads across all projects\nUpdated <t:{int(now.timestamp())}:R>",
-        "color": 0x5046E5,
-        "fields": fields[:25],  # Discord allows at most 25 fields
-    }
+    counts = {d[:10]: n for d, n in stats["downloads"]}
+    dates = [today - dt.timedelta(days=i) for i in range(29, -1, -1)]
+    days = [(d, counts.get(str(d), 0)) for d in dates]
+    return {"total": stats["total"], "week": sum(n for _, n in days[-7:]), "days": days}
 
 
 def collect(today):
     rows = []
-    for p in request(f"https://sourceforge.net/rest/u/{SF_USER}/profile")["projects"]:
+    for p in json.loads(fetch(f"https://sourceforge.net/rest/u/{SF_USER}/profile"))["projects"]:
         slug = p["url"].strip("/").split("/")[-1]
-        stats = request(
+        stats = json.loads(fetch(
             f"https://sourceforge.net/projects/{slug}/files/stats/json?start_date=2026-01-01&end_date={today}"
-        )
-        rows.append(
-            {"name": p["name"], "url": f"https://sourceforge.net/projects/{slug}/", **summarize(stats, today)}
-        )
+        ))
+        try:
+            icon = data_uri(fetch(f"https://sourceforge.net/p/{slug}/icon?w=128"))
+        except urllib.error.HTTPError:
+            icon = None  # project without an icon: the card shows its first letter
+        rows.append({
+            "name": p["name"].split(" - ")[0],
+            "summary": p["summary"] or "",
+            "url": f"https://sourceforge.net/projects/{slug}/",
+            "icon": icon,
+            **summarize(stats, today),
+        })
     return sorted(rows, key=lambda r: -r["total"])
+
+
+def build_payload(rows, now):
+    alt = "; ".join(f"{r['name']}: {r['total']:,} total, {r['week']:,} in the last 7 days" for r in rows)
+    buttons = [{"type": 2, "style": 5, "label": f"Download {r['name']}"[:80], "url": r["url"]} for r in rows]
+    # Discord allows five buttons per row.
+    button_rows = [{"type": 1, "components": buttons[i:i + 5]} for i in range(0, len(buttons), 5)]
+    return {
+        "flags": COMPONENTS_V2,
+        "components": [
+            {"type": 12, "items": [{"media": {"url": "attachment://stats.png"}, "description": alt[:1024]}]},
+            *button_rows,
+            {"type": 10, "content": f"Updated <t:{int(now.timestamp())}:R>"},
+        ],
+        "attachments": [{"id": 0, "filename": "stats.png"}],
+    }
+
+
+def multipart(payload, png):
+    b = uuid.uuid4().hex
+    body = (
+        f'--{b}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n'
+        f"{json.dumps(payload)}\r\n"
+        f'--{b}\r\nContent-Disposition: form-data; name="files[0]"; filename="stats.png"\r\nContent-Type: image/png\r\n\r\n'
+    ).encode() + png + f"\r\n--{b}--\r\n".encode()
+    return body, f"multipart/form-data; boundary={b}"
 
 
 def main():
     now = dt.datetime.now(dt.timezone.utc)
-    payload = {"embeds": [build_embed(collect(now.date()), now)]}
-    if "--dry-run" in sys.argv:
-        print(json.dumps(payload, ensure_ascii=False, indent=1))
+    rows = collect(now.date())
+    png = render(rows)
+    if "--preview" in sys.argv:
+        pathlib.Path("preview.png").write_bytes(png)
         return
     hook, message = os.environ["DISCORD_WEBHOOK"].strip(), os.environ.get("MESSAGE_ID", "").strip()
+    body, ctype = multipart(build_payload(rows, now), png)
     try:
         if message:
-            request(f"{hook}/messages/{message}", "PATCH", payload)
+            fetch(f"{hook}/messages/{message}?with_components=true", "PATCH", body, ctype)
         else:
-            print("MESSAGE_ID=" + request(f"{hook}?wait=true", "POST", payload)["id"])
+            sent = fetch(f"{hook}?wait=true&with_components=true", "POST", body, ctype)
+            print("MESSAGE_ID=" + json.loads(sent)["id"])
     except urllib.error.HTTPError as e:
         # Never print the URL: it contains the webhook token.
-        sys.exit(f"Discord returned HTTP {e.code}")
+        sys.exit(f"Discord returned HTTP {e.code}: {e.read().decode(errors='replace')[:500]}")
 
 
 if __name__ == "__main__":
