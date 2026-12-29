@@ -15,6 +15,15 @@ empty = {"total": 0, "downloads": []}
 assert "height:0.0%" in card_html([{**rows[0], **summarize(empty, today)}])
 assert app_name("loft", "File Manager - Loft") == "Loft"
 assert app_name("relay", "Relay - Auto Clicker & Macro Recorder") == "Relay"
+
+# A new project without files answers with a web page. The other apps must stay on the card.
+import json
+import stats
+
+answers = {"profile": json.dumps({"projects": [{"url": "/p/new/", "name": "New", "summary": ""}, {"url": "/p/relay/", "name": "Relay - x", "summary": ""}]}),
+           "/new/files": "<html>", "/relay/files": json.dumps({"total": 3, "downloads": []}), "icon": "x"}
+stats.fetch = lambda url, *_: next(v for k, v in answers.items() if k in url).encode()
+assert [r["name"] for r in stats.collect(today)] == ["Relay"]
 print("ok")
 
 from announce import build

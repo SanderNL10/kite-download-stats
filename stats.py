@@ -38,9 +38,12 @@ def collect(today):
     rows = []
     for p in json.loads(fetch(f"https://sourceforge.net/rest/u/{SF_USER}/profile"))["projects"]:
         slug = p["url"].strip("/").split("/")[-1]
-        stats = json.loads(fetch(
-            f"https://sourceforge.net/projects/{slug}/files/stats/json?start_date=2026-01-01&end_date={today}"
-        ))
+        raw = fetch(f"https://sourceforge.net/projects/{slug}/files/stats/json?start_date=2026-01-01&end_date={today}")
+        try:
+            stats = json.loads(raw)
+        except ValueError:
+            print(f"{slug} has no statistics yet, skipped")  # a new project without files answers with a web page
+            continue
         try:
             icon = data_uri(fetch(f"https://sourceforge.net/p/{slug}/icon?w=128"))
         except urllib.error.HTTPError:
@@ -52,6 +55,8 @@ def collect(today):
             "icon": icon,
             **summarize(stats, today),
         })
+    if not rows:
+        sys.exit("SourceForge returned no statistics")  # keep the last good card
     return sorted(rows, key=lambda r: -r["total"])
 
 
