@@ -14,8 +14,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - run: python3 -m venv .venv && .venv/bin/pip install -q pillow==13.0.0
-      - run: .venv/bin/python stats.py
+      - run: python3 stats.py
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           MESSAGE_ID: ${{ vars.MESSAGE_ID }}

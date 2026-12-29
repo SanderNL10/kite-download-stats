@@ -3,7 +3,6 @@ import datetime as dt
 import json
 import os
 import pathlib
-import re
 import sys
 import urllib.error
 import urllib.request
@@ -50,18 +49,7 @@ def collect(today):
     return sorted(rows, key=lambda r: -r["total"])
 
 
-def mark_new(rows, old_message):
-    """Compares with the totals in the image description of the message that is live now."""
-    old = {n: int(t.replace(",", "")) for n, t in re.findall(r"(?:^|; )([^;]+?): ([\d,]+) total", old_message)}
-    for r in rows:
-        r["new"] = max(0, r["total"] - old.get(r["name"], r["total"]))
-
-
-def live_description(message):
-    return next((i["description"] or "" for c in message.get("components", []) for i in c.get("items", [])), "")
-
-
-def build_payload(rows, now, filename):
+def build_payload(rows, now):
     alt = "; ".join(f"{r['name']}: {r['total']:,} total, {r['week']:,} in the last 7 days" for r in rows)
     buttons = [{"type": 2, "style": 5, "label": f"Download {r['name']}"[:80], "url": r["url"]} for r in rows]
     # Discord allows five buttons per row.
@@ -69,38 +57,37 @@ def build_payload(rows, now, filename):
     return {
         "flags": COMPONENTS_V2,
         "components": [
-            {"type": 12, "items": [{"media": {"url": f"attachment://{filename}"}, "description": alt[:1024]}]},
+            {"type": 12, "items": [{"media": {"url": "attachment://stats.png"}, "description": alt[:1024]}]},
             *button_rows,
             {"type": 10, "content": f"Updated <t:{int(now.timestamp())}:R>"},
         ],
-        "attachments": [{"id": 0, "filename": filename}],
+        "attachments": [{"id": 0, "filename": "stats.png"}],
     }
 
 
-def multipart(payload, image):
+def multipart(payload, png):
     b = uuid.uuid4().hex
     body = (
         f'--{b}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n'
         f"{json.dumps(payload)}\r\n"
-        f'--{b}\r\nContent-Disposition: form-data; name="files[0]"; filename="{payload["attachments"][0]["filename"]}"\r\nContent-Type: application/octet-stream\r\n\r\n'
-    ).encode() + image + f"\r\n--{b}--\r\n".encode()
+        f'--{b}\r\nContent-Disposition: form-data; name="files[0]"; filename="stats.png"\r\nContent-Type: image/png\r\n\r\n'
+    ).encode() + png + f"\r\n--{b}--\r\n".encode()
     return body, f"multipart/form-data; boundary={b}"
 
 
 def main():
     now = dt.datetime.now(dt.timezone.utc)
     rows = collect(now.date())
+    png = render(rows)
     if "--preview" in sys.argv:
-        mark_new(rows, f"{rows[0]['name']}: {rows[0]['total'] - 3} total")
-        name, image = render(rows)
-        pathlib.Path("preview" + pathlib.Path(name).suffix).write_bytes(image)
+        pathlib.Path("preview.png").write_bytes(png)
         return
     hook, message = os.environ["DISCORD_WEBHOOK"].strip(), os.environ.get("MESSAGE_ID", "").strip()
+    payload = build_payload(rows, now)
+    if message:
+        payload["embeds"] = None  # Discord rejects components while the old embed is still there
+    body, ctype = multipart(payload, png)
     try:
-        live = json.loads(fetch(f"{hook}/messages/{message}")) if message else {}
-        mark_new(rows, live_description(live))
-        name, image = render(rows)
-        body, ctype = multipart(build_payload(rows, now, name), image)
         if message:
             fetch(f"{hook}/messages/{message}?with_components=true", "PATCH", body, ctype)
         else:

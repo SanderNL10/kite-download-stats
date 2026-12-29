@@ -1,14 +1,10 @@
-"""Renders the stats card with headless Chrome: a PNG, or a pulsing GIF when there are new downloads."""
+"""Renders the stats card as a PNG with headless Chrome."""
 import base64
 import html
-import io
-import math
 import pathlib
 import shutil
 import subprocess
 import tempfile
-
-from PIL import Image
 
 WIDTH = 1200
 CSS = """
@@ -21,9 +17,6 @@ body{width:1200px;background:#111113;color:#fff;font-family:Inter,'Segoe UI','Li
 .sum span{font-size:28px;color:#c9c9cf;display:block;margin-top:18px}
 .row{height:400px;padding:36px 40px;background:#1b1b1f;border-radius:28px;margin-top:24px}
 .top{display:flex;align-items:center;gap:26px;height:118px}
-.lit{background:#262347;box-shadow:inset 0 0 0 3px #8478ff}
-.new{display:inline-block;vertical-align:middle;margin-left:18px;padding:8px 18px;border-radius:999px;background:#5046e5;font-size:25px;letter-spacing:0}
-.lit .new{background:#8478ff}
 .icon{width:92px;height:92px;border-radius:20px;flex:none;background:#2a2a30;display:grid;place-items:center;font-size:44px;font-weight:700}
 .name{flex:1;min-width:0}
 .name h2{font-size:40px;font-weight:700;letter-spacing:-.8px}
@@ -39,35 +32,33 @@ body{width:1200px;background:#111113;color:#fff;font-family:Inter,'Segoe UI','Li
 """
 
 
-def row_html(r, peak, lit):
+def row_html(r, peak):
     icon = f'<img class="icon" src="{r["icon"]}">' if r["icon"] else f'<div class="icon">{html.escape(r["name"][0])}</div>'
     # Every project shares one scale, so bar heights compare across rows.
     bars = "".join(f'<i style="height:{100 * n / peak:.1f}%"></i>' for _, n in r["days"])
     first, last = r["days"][0][0], r["days"][-1][0]
     best = max(n for _, n in r["days"])
-    badge = f'<span class="new">+{r["new"]:,} new</span>' if r["new"] else ""
-    glow = " lit" if lit and r["new"] else ""
-    return f"""<div class="row{glow}"><div class="top">{icon}
-<div class="name"><h2>{html.escape(r["name"])}{badge}</h2><p>{html.escape(r["summary"])}</p></div>
+    return f"""<div class="row"><div class="top">{icon}
+<div class="name"><h2>{html.escape(r["name"])}</h2><p>{html.escape(r["summary"])}</p></div>
 <div class="nums"><div><b>{r["total"]:,}</b><span>total</span></div><div><b>{r["week"]:,}</b><span>last 7 days</span></div></div></div>
 <div class="chart">{bars}</div>
 <div class="axis"><span>{first:%b} {first.day}</span><span>Daily downloads, best day {best:,}</span><span>{last:%b} {last.day}</span></div></div>"""
 
 
-def card_html(rows, lit=False):
+def card_html(rows):
     peak = max([n for r in rows for _, n in r["days"]] + [1])
     total = sum(r["total"] for r in rows)
     return f"""<!doctype html><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=block">
 <style>{CSS}</style><div class="head"><div><h1>Kite Software</h1><p>Downloads on SourceForge</p></div>
-<div class="sum"><b>{total:,}</b><span>total downloads</span></div></div>{"".join(row_html(r, peak, lit) for r in rows)}"""
+<div class="sum"><b>{total:,}</b><span>total downloads</span></div></div>{"".join(row_html(r, peak) for r in rows)}"""
 
 
 def data_uri(png):
     return "data:image/png;base64," + base64.b64encode(png).decode()
 
 
-def screenshot(rows, lit=False):
+def render(rows):
     chrome = next(filter(None, map(shutil.which, ("google-chrome", "chrome", "chromium"))), None)
     if not chrome:
         chrome = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
@@ -75,27 +66,10 @@ def screenshot(rows, lit=False):
     height = 309 + 424 * len(rows)
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
         page, out = pathlib.Path(tmp, "card.html"), pathlib.Path(tmp, "card.png")
-        page.write_text(card_html(rows, lit), encoding="utf-8")
+        page.write_text(card_html(rows), encoding="utf-8")
         subprocess.run(
             [chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", f"--user-data-dir={tmp}/profile",
              f"--window-size={WIDTH},{height}", "--virtual-time-budget=8000", f"--screenshot={out}", page.as_uri()],
             check=True, timeout=90, capture_output=True,
         )
         return out.read_bytes()
-
-
-def render(rows):
-    """Returns the file name and bytes of the card."""
-    base = screenshot(rows)
-    if not any(r["new"] for r in rows):
-        return "stats.png", base
-    dim, lit = (Image.open(io.BytesIO(p)).convert("RGB") for p in (base, screenshot(rows, lit=True)))
-    # One shared palette keeps the still parts from flickering.
-    palette = Image.blend(dim, lit, 0.5).quantize(255)
-    frames = [
-        Image.blend(dim, lit, (1 - math.cos(2 * math.pi * i / 20)) / 2).quantize(palette=palette, dither=Image.Dither.NONE)
-        for i in range(20)
-    ]
-    out = io.BytesIO()
-    frames[0].save(out, "GIF", save_all=True, append_images=frames[1:], duration=90, loop=0)
-    return "stats.gif", out.getvalue()
