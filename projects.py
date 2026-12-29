@@ -9,34 +9,7 @@ from stats import COMPONENTS_V2, SF_USER, UA, app_name, fetch
 
 INTRO = "# 🪁 Kite Software — Projects\nFast, portable Windows tools built in Rust. No installers, low RAM, verified updates."
 OUTRO = "Every release ships with SHA256SUMS.txt · Updates come straight from SourceForge"
-# Text per SourceForge short name, in the order of the message. An app that is not listed shows its SourceForge summary.
-APPS = {
-    "relay": {
-        "emoji": "⚡", "repo": "SanderNL10/Relay",
-        "about": "Fast portable auto clicker & macro recorder for Windows 10/11 (x64 · ARM64).",
-        "points": [
-            "Uncapped click speed, auto-scroll & background window mode",
-            "Macro recorder & editor with safe .relay backups",
-            "Optional plugins built in (open the Plugins tab to turn on what you want)",
-            "29 languages & SHA-256 verified updates",
-        ],
-    },
-    "passgen-win": {
-        "emoji": "🔐", "repo": "SanderNL10/PassGen", "name": "PassGen",
-        "about": "Offline password generator & strength checker for Windows.",
-        "points": ["Instant offline generation & strength check", "Single portable .exe, zero telemetry"],
-    },
-    "loft": {
-        "emoji": "📁", "repo": "SanderNL10/Loft",
-        "about": "Disk space analyzer for Windows 10/11 (x64 · ARM64). See what takes up space and what can go.",
-        "points": [
-            "Folders by size, a zoomable map, largest files and search",
-            "Fast scan for NTFS, and support for FAT32, exFAT, ReFS, USB and network drives",
-            "Finds duplicates and large leftovers, and shows which folders grew",
-            "Single portable .exe that asks before it removes anything",
-        ],
-    },
-}
+GITHUB = "https://github.com/"
 
 
 def newest_version(repo):
@@ -48,19 +21,18 @@ def newest_version(repo):
 
 
 def build_payload(projects, version=newest_version):
-    """`projects` are (slug, title, summary) from SourceForge."""
-    order = list(APPS)
+    """`projects` are SourceForge projects. Name, text, icon and links all come from there, so a new app needs no change here."""
     cards = []
-    for slug, title, summary in sorted(projects, key=lambda p: order.index(p[0]) if p[0] in APPS else len(order)):
-        app = APPS.get(slug, {})
-        name = app.get("name") or app_name(slug, title)
-        heading = " ".join(filter(None, [app.get("emoji"), name, app.get("repo") and version(app["repo"])]))
-        text = "\n".join([f"### {heading}", app.get("about") or summary, *(f"• {p}" for p in app.get("points", []))])
+    for p in sorted(projects, key=lambda p: p["creation_date"]):
+        slug, home = p["shortname"], (p["external_homepage"] or "").rstrip("/")
+        repo = home.removeprefix(GITHUB) if home.startswith(GITHUB) else None
+        name = repo.split("/")[-1] if repo else app_name(slug, p["name"])
+        about = "\n".join((p["short_description"] or p["summary"] or "").replace("\r", "").split("\n\n")[:2])
         links = [("Download", f"https://sourceforge.net/projects/{slug}/files/latest/download")]
-        if "repo" in app:
-            links.append(("GitHub", f"https://github.com/{app['repo']}"))
+        if repo:
+            links.append(("GitHub", home))
         cards.append({"type": 17, "accent_color": 0x4F46E5, "components": [
-            {"type": 9, "components": [{"type": 10, "content": text[:1000]}],
+            {"type": 9, "components": [{"type": 10, "content": f"### {name} {version(repo) if repo else ''}".strip() + f"\n{about[:800]}"}],
              "accessory": {"type": 11, "media": {"url": f"https://sourceforge.net/p/{slug}/icon?w=128"}, "description": f"{name} icon"}},
             {"type": 1, "components": [{"type": 2, "style": 5, "label": label, "url": url} for label, url in links]},
         ]})
@@ -73,7 +45,7 @@ def build_payload(projects, version=newest_version):
 
 def main():
     found = json.loads(fetch(f"https://sourceforge.net/rest/u/{SF_USER}/profile"))["projects"]
-    projects = [(p["url"].strip("/").split("/")[-1], p["name"], p["summary"] or "") for p in found]
+    projects = [json.loads(fetch("https://sourceforge.net/rest/p/" + p["url"].strip("/").split("/")[-1])) for p in found]
     if not projects:
         sys.exit("SourceForge returned no projects")  # keep the last good message
     payload = build_payload(projects)

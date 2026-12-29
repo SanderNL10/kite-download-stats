@@ -35,7 +35,11 @@ assert [b["url"] for b in post["components"][0]["components"]] == [
 
 import projects
 
-p = projects.build_payload([("loft", "File Manager - Loft", "s"), ("new-app", "New App - x", "Short text"), ("relay", "Relay - x", "s")], lambda repo: "v9.9")
-texts = [c["components"][0]["components"][0]["content"] for c in p["components"][1:-1]]
-assert [t.split("\n")[0] for t in texts] == ["### ⚡ Relay v9.9", "### 📁 Loft v9.9", "### New App"]
-assert texts[2].endswith("Short text")
+base = {"summary": "Short", "short_description": "One.\r\n\r\nTwo.\r\n\r\nThree.", "external_homepage": None}
+p = projects.build_payload([
+    {**base, "shortname": "b", "name": "B App - x", "creation_date": "2026-02-01", "short_description": ""},
+    {**base, "shortname": "a-win", "name": "A Long Title", "creation_date": "2026-01-01", "external_homepage": "https://github.com/me/A"},
+], lambda repo: "v9.9" if repo == "me/A" else 1 / 0)
+cards = p["components"][1:-1]
+assert [c["components"][0]["components"][0]["content"] for c in cards] == ["### A v9.9\nOne.\nTwo.", "### B App\nShort"]
+assert [len(c["components"][1]["components"]) for c in cards] == [2, 1]
