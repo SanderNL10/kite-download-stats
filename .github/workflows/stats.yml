@@ -1,0 +1,21 @@
+name: Update download stats
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: stats
+jobs:
+  update:
+    # Without a message ID a scheduled run would post a new message every time.
+    if: vars.MESSAGE_ID != '' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 stats.py
+        env:
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+          MESSAGE_ID: ${{ vars.MESSAGE_ID }}
+          PYTHONDONTWRITEBYTECODE: "1"
