@@ -33,13 +33,18 @@ assert post["embeds"][0]["description"] == "One\nTwo"
 assert [b["url"] for b in post["components"][0]["components"]] == [
     "https://sourceforge.net/projects/loft/", "https://github.com/SanderNL10/Loft/releases/tag/v1.0.0"]
 
-import projects
+import lists
 
 base = {"summary": "Short", "short_description": "One.\r\n\r\nTwo.\r\n\r\nThree.", "external_homepage": None}
-p = projects.build_payload([
+apps = [
     {**base, "shortname": "b", "name": "B App - x", "creation_date": "2026-02-01", "short_description": ""},
     {**base, "shortname": "a-win", "name": "A Long Title", "creation_date": "2026-01-01", "external_homepage": "https://github.com/me/A"},
-], lambda repo: "v9.9" if repo == "me/A" else 1 / 0)
-cards = p["components"][1:-1]
-assert [c["components"][0]["components"][0]["content"] for c in cards] == ["### A v9.9\nOne.\nTwo.", "### B App\nShort"]
-assert [len(c["components"][1]["components"]) for c in cards] == [2, 1]
+]
+found = {"me/A": {"tag_name": "v9.9", "assets": [{"name": "A-arm64.exe"}]}}
+text = lambda c: c["components"][0]["components"][0]["content"]
+labels = lambda c: [b["label"] for b in c["components"][1]["components"]]
+cards = lists.build_payload("projects", apps, found.__getitem__)["components"][1:-1]
+assert [text(c) for c in cards] == ["### A v9.9\nOne.\nTwo.", "### B App\nShort"]
+cards = lists.build_payload("downloads", apps, found.__getitem__)["components"][1:-1]
+assert [text(c) for c in cards] == ["### A v9.9\nShort", "### B App\nShort"]
+assert [labels(c) for c in cards] == [["Download", "ARM64 and older versions", "GitHub"], ["Download", "Older versions"]]

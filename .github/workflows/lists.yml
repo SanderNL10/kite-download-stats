@@ -1,0 +1,24 @@
+# Posts a list for the first time. After that, "Update download stats" keeps it current.
+name: Post an app list
+on:
+  workflow_dispatch:
+    inputs:
+      list: { description: Which list, type: choice, options: [downloads, projects], required: true }
+permissions: {}
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: python3 lists.py "$LIST"
+        env:
+          LIST: ${{ inputs.list }}
+          WEBHOOK: ${{ inputs.list == 'projects' && secrets.DISCORD_PROJECTS_WEBHOOK || secrets.DISCORD_DOWNLOADS_WEBHOOK }}
+          MESSAGE_ID: ${{ inputs.list == 'projects' && vars.PROJECTS_MESSAGE_ID || vars.DOWNLOADS_MESSAGE_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PYTHONDONTWRITEBYTECODE: "1"

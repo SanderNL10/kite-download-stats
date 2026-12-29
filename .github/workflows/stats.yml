@@ -17,23 +17,30 @@ jobs:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           MESSAGE_ID: ${{ vars.MESSAGE_ID }}
           PYTHONDONTWRITEBYTECODE: "1"
-  projects:
-    # Without a message id it would post a new message every run.
-    if: ${{ vars.PROJECTS_MESSAGE_ID != '' }}
+  lists:
+    # Without a message id a list would be posted again every run.
+    if: ${{ vars.PROJECTS_MESSAGE_ID != '' || vars.DOWNLOADS_MESSAGE_ID != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PYTHONDONTWRITEBYTECODE: "1"
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - run: python3 projects.py
+      - run: python3 lists.py projects
+        if: ${{ vars.PROJECTS_MESSAGE_ID != '' }}
         env:
-          DISCORD_PROJECTS_WEBHOOK: ${{ secrets.DISCORD_PROJECTS_WEBHOOK }}
-          PROJECTS_MESSAGE_ID: ${{ vars.PROJECTS_MESSAGE_ID }}
-          GITHUB_TOKEN: ${{ github.token }}
-          PYTHONDONTWRITEBYTECODE: "1"
+          WEBHOOK: ${{ secrets.DISCORD_PROJECTS_WEBHOOK }}
+          MESSAGE_ID: ${{ vars.PROJECTS_MESSAGE_ID }}
+      - run: python3 lists.py downloads
+        if: ${{ !cancelled() && vars.DOWNLOADS_MESSAGE_ID != '' }}
+        env:
+          WEBHOOK: ${{ secrets.DISCORD_DOWNLOADS_WEBHOOK }}
+          MESSAGE_ID: ${{ vars.DOWNLOADS_MESSAGE_ID }}
   next:
     # GitHub's schedule skips runs, so each run starts the next one, even after a failed update.
     # The environment's wait timer sets the pace. It needs a public repo, so a private one must not loop.
