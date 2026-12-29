@@ -1,21 +1,33 @@
 name: Update download stats
-on:
-  schedule:
-    - cron: "7,37 * * * *"
-  workflow_dispatch:
-permissions:
-  contents: read
+on: workflow_dispatch
+permissions: {}
 concurrency: stats
 jobs:
   update:
-    # Without a message ID a scheduled run would post a new message every time.
-    if: vars.MESSAGE_ID != '' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - run: python3 stats.py
         env:
           DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
           MESSAGE_ID: ${{ vars.MESSAGE_ID }}
           PYTHONDONTWRITEBYTECODE: "1"
+  next:
+    # GitHub's schedule skips runs, so each run starts the next one, even after a failed update.
+    # The environment's wait timer sets the pace. It needs a public repo, so a private one must not loop.
+    needs: update
+    if: ${{ !cancelled() && vars.MESSAGE_ID != '' && !github.event.repository.private }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: every-5-minutes
+    permissions:
+      actions: write
+    steps:
+      - run: gh workflow run stats.yml -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
