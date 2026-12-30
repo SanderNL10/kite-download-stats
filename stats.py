@@ -16,8 +16,8 @@ SF_USER = "sandernl10"
 APPS = {"relay", "passgen-win", "loft"}
 UA = "KiteStats/1.0"
 COMPONENTS_V2 = 1 << 15
-# SourceForge titles that do not start with the app name.
-NAMES = {"loft": "Loft"}
+# SourceForge titles that are not just the app name.
+NAMES = {"loft": "Loft", "passgen-win": "PassGen"}
 
 
 def fetch(url, method="GET", body=None, content_type="application/json"):
@@ -50,7 +50,8 @@ def summarize(stats, today):
     counts = {d[:10]: n for d, n in stats["downloads"]}
     dates = [today - dt.timedelta(days=i) for i in range(29, -1, -1)]
     days = [(d, counts.get(str(d), 0)) for d in dates]
-    return {"total": stats["total"], "week": sum(n for _, n in days[-7:]), "days": days}
+    return {"total": stats["total"], "week": sum(n for _, n in days[-7:]), "days": days,
+            "countries": sorted(((c, n) for c, n in stats.get("countries") or [] if n > 0), key=lambda c: -c[1])}
 
 
 def app_name(slug, title):
@@ -82,45 +83,59 @@ def collect(today):
     return sorted(rows, key=lambda r: -r["total"])
 
 
+def file_name(i):
+    return f"stats-{i}.png"
+
+
 def build_payload(rows, now):
-    alt = "; ".join(f"{r['name']}: {r['total']:,} total, {r['week']:,} in the last 7 days" for r in rows)
-    buttons = [{"type": 2, "style": 5, "label": f"Download {r['name']}"[:80], "url": r["url"]} for r in rows]
-    # Discord allows five buttons per row.
-    button_rows = [{"type": 1, "components": buttons[i:i + 5]} for i in range(0, len(buttons), 5)]
+    cards = []
+    # shortcut: 10 apps, the most files one Discord message can have. Split over a second message when there are more.
+    for i, r in enumerate(rows):
+        places = ", ".join(f"{name} {n:,}" for name, n in r["countries"][:5]) or "none yet"
+        alt = f"{r['name']}: {r['total']:,} total, {r['week']:,} in the last 7 days. Top countries: {places}"
+        cards += [
+            {"type": 12, "items": [{"media": {"url": f"attachment://{file_name(i)}"}, "description": alt[:1024]}]},
+            {"type": 1, "components": [{"type": 2, "style": 5, "label": f"Download {r['name']}"[:80], "url": r["url"]}]},
+        ]
+    total, week = sum(r["total"] for r in rows), sum(r["week"] for r in rows)
     return {
         "flags": COMPONENTS_V2,
         "components": [
-            {"type": 12, "items": [{"media": {"url": "attachment://stats.png"}, "description": alt[:1024]}]},
-            *button_rows,
+            {"type": 10, "content": f"# {total:,} downloads\nKite Software on SourceForge, {week:,} in the last 7 days"},
+            *cards,
             {"type": 10, "content": f"Updated <t:{int(now.timestamp())}:R>"},
         ],
-        "attachments": [{"id": 0, "filename": "stats.png"}],
+        "attachments": [{"id": i, "filename": file_name(i)} for i in range(len(rows))],
         "allowed_mentions": {"parse": []},
     }
 
 
-def multipart(payload, png):
+def multipart(payload, pngs):
     b = uuid.uuid4().hex
     body = (
         f'--{b}\r\nContent-Disposition: form-data; name="payload_json"\r\nContent-Type: application/json\r\n\r\n'
         f"{json.dumps(payload)}\r\n"
-        f'--{b}\r\nContent-Disposition: form-data; name="files[0]"; filename="stats.png"\r\nContent-Type: image/png\r\n\r\n'
-    ).encode() + png + f"\r\n--{b}--\r\n".encode()
+    ).encode()
+    for i, png in enumerate(pngs):
+        head = f'--{b}\r\nContent-Disposition: form-data; name="files[{i}]"; filename="{file_name(i)}"\r\nContent-Type: image/png\r\n\r\n'
+        body += head.encode() + png + b"\r\n"
+    body += f"--{b}--\r\n".encode()
     return body, f"multipart/form-data; boundary={b}"
 
 
 def main():
     now = dt.datetime.now(dt.timezone.utc)
     rows = collect(now.date())
-    png = render(rows)
+    pngs = [render(r) for r in rows]
     if "--preview" in sys.argv:
-        pathlib.Path("preview.png").write_bytes(png)
+        for i, png in enumerate(pngs):
+            pathlib.Path(f"preview-{i}.png").write_bytes(png)
         return
     hook, message = webhook("DISCORD_WEBHOOK"), message_id()
     payload = build_payload(rows, now)
     if message:
         payload["embeds"] = None  # Discord rejects components while the old embed is still there
-    body, ctype = multipart(payload, png)
+    body, ctype = multipart(payload, pngs)
     try:
         if message:
             fetch(f"{hook}/messages/{message}?with_components=true", "PATCH", body, ctype)

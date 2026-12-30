@@ -1,19 +1,29 @@
 import datetime as dt
 
-from card import card_html
-from stats import app_name, build_payload, summarize
+from card import card_html, short
+from stats import app_name, build_payload, multipart, summarize
 
 today = dt.date(2026, 12, 29)
-s = summarize({"total": 16, "downloads": [["2026-12-22 00:00:00", 9], ["2026-12-23 00:00:00", 5], ["2026-12-29 00:00:00", 2]]}, today)
+s = summarize({"total": 16, "downloads": [["2026-12-22 00:00:00", 9], ["2026-12-23 00:00:00", 5], ["2026-12-29 00:00:00", 2]],
+               "countries": [["Chile", 0], ["A <b>", 4], *([f"Land {i}", 1] for i in range(5)), ["Netherlands", 9]]}, today)
 assert (s["total"], s["week"], len(s["days"])) == (16, 7, 30)
 rows = [{"name": f"App <{i}>", "summary": "", "url": "https://x", "icon": None, **s} for i in range(6)]
 p = build_payload(rows, dt.datetime(2026, 12, 29, tzinfo=dt.timezone.utc))
-assert [len(c["components"]) for c in p["components"] if c["type"] == 1] == [5, 1]
-page = card_html(rows)
-assert "App &lt;0&gt;" in page and ">96<" in page
+assert [c["type"] for c in p["components"]] == [10, *[12, 1] * 6, 10]
+assert "96 downloads" in p["components"][0]["content"] and "Netherlands 9, A <b> 4" in str(p)
+body, _ = multipart(p, [b"PNG%d" % i for i in range(6)])
+assert all(f'name="files[{i}]"; filename="stats-{i}.png"'.encode() in body and b"PNG%d" % i in body for i in range(6))
+page = card_html(rows[0])
+assert "App &lt;0&gt;" in page and ">16<" in page
+# The numbers of the days, every date, both months, and the largest countries first.
+assert "<b>9</b><i style=height:316px>" in page and page.count("<i style=") == 3
+assert all(f"<span>{d}</span>" in page for d in range(1, 31)) and "December 2026" in page
+assert page.index("Netherlands") < page.index("A &lt;b&gt;") and "Land 4" not in page and "Chile" not in page and "Top countries of 7, all time" in page
+assert [short(n) for n in (7, 999, 1234, 9960, 25000)] == ["7", "999", "1.2k", "10k", "25k"]
 empty = {"total": 0, "downloads": []}
-assert "height:0.0%" in card_html([{**rows[0], **summarize(empty, today)}])
+assert "No downloads yet" in card_html({**rows[0], **summarize(empty, today)})
 assert app_name("loft", "File Manager - Loft") == "Loft"
+assert app_name("passgen-win", "PassGen Password Generator") == "PassGen"
 assert app_name("relay", "Relay - Auto Clicker & Macro Recorder") == "Relay"
 
 # A new project without files answers with a web page. The other apps must stay on the card.
