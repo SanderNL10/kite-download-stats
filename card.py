@@ -11,31 +11,44 @@ import tempfile
 WIDTH, HEIGHT = 1400, 890
 CSS = """
 *{box-sizing:border-box;margin:0}
-body{width:1400px;height:890px;background:#1b1b1f;color:#fff;font-family:Inter,'Segoe UI','Liberation Sans',sans-serif;padding:44px 48px;overflow:hidden}
-.top{display:flex;align-items:center;gap:28px;height:124px}
-.icon{width:116px;height:116px;border-radius:26px;flex:none;background:#2a2a30;display:grid;place-items:center;font-size:56px;font-weight:700}
+body{width:1400px;height:890px;background:#1b1b1f;color:#fff;font-family:Inter,'Segoe UI','Liberation Sans',sans-serif;padding:48px 52px;overflow:hidden}
+.top{display:flex;align-items:center;gap:28px;height:112px}
+.icon{width:112px;height:112px;border-radius:26px;flex:none;background:#2a2a30;display:grid;place-items:center;font-size:56px;font-weight:700}
 .name{flex:1;min-width:0}
-.name h2{font-size:58px;font-weight:700;letter-spacing:-1.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.name p{font-size:28px;line-height:1.25;color:#c9c9cf;margin-top:4px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.nums{display:flex;gap:44px;text-align:right}
-.nums b{display:block;font-size:76px;line-height:1;font-weight:700;letter-spacing:-2.5px}
-.nums span{font-size:28px;color:#c9c9cf;display:block;margin-top:10px}
-.chart{display:flex;height:416px;margin-top:34px}
+.name *,.land p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name h2{font-size:60px;line-height:1.15;font-weight:700;letter-spacing:-1.4px}
+.name p{font-size:28px;line-height:1.3;color:#c9c9cf}
+.total{text-align:right}
+.total b{display:block;font-size:92px;line-height:.9;font-weight:700;letter-spacing:-3px}
+.total span{font-size:28px;color:#c9c9cf;display:block;margin-top:12px}
+.title{display:flex;justify-content:space-between;align-items:baseline;font-size:28px;color:#c9c9cf}
+.title h3{font-size:32px;font-weight:600;color:#fff}
+.title .week{margin-left:auto}
+.title b{color:#fff;font-weight:600}
+.chart{display:flex;height:360px;margin-top:16px}
+.chart.many b{font-size:21px;letter-spacing:-.8px}
+.key::before{content:"";display:inline-block;width:20px;height:20px;border-radius:5px;margin:0 10px 0 28px;background:#3b3852;vertical-align:-2px}
+.key.new::before{background:#8f84ff}
 .day{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center}
-.plot{flex:1;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;border-bottom:3px solid #4a4a54}
+.plot{flex:1;width:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
 .plot b{font-size:26px;line-height:34px;font-weight:700;letter-spacing:-.5px;white-space:nowrap}
-.plot i{width:74%;min-height:5px;background:#8478ff;border-radius:7px 7px 0 0}
-.day span{font-size:25px;line-height:36px;color:#dcdce1;letter-spacing:-.5px}
-.months{display:flex;margin-top:2px}
-.months span{min-width:0;border-left:3px solid #4a4a54;padding-left:12px;font-size:27px;line-height:32px;font-weight:600;color:#dcdce1;white-space:nowrap;overflow:hidden}
-.lands{margin-top:28px;padding-top:24px;border-top:2px solid #34343b}
-.lands h3{font-size:28px;font-weight:600;color:#c9c9cf}
-.list{display:flex;gap:30px;margin-top:14px}
+.plot i,.plot u{width:76%;flex:none}
+.plot i{background:#8f84ff}.plot u{background:#3b3852}
+.plot b+*,.plot :only-child{border-radius:6px 6px 0 0}
+.day span{font-size:25px;line-height:36px;margin-top:4px;color:#c9c9cf;letter-spacing:-.5px}
+.day.on span{color:#fff;font-weight:600}
+.months{display:flex}
+.months span{min-width:0;padding-left:8px;font-size:27px;line-height:34px;color:#c9c9cf;white-space:nowrap;overflow:hidden}
+.middle{margin-top:42px}.lands{margin-top:34px}
+.list{display:flex;gap:28px;margin-top:16px}
 .land{flex:1;min-width:0;max-width:237px}
-.land p{font-size:27px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.land b{font-size:36px;font-weight:700}.land span{font-size:27px;color:#c9c9cf;margin-left:10px}
+.land p{font-size:28px;line-height:1.3}
+.land div{font-size:28px;color:#c9c9cf;line-height:1.3}.land b{color:#fff;font-weight:700;margin-right:10px}
+.land em{display:block;height:8px;border-radius:4px;background:#3b3852;margin-top:10px;overflow:hidden}
+.land em i{display:block;height:100%;border-radius:4px;background:#8f84ff}
 """
 TOP_COUNTRIES = 5
+BAR = 286  # what is left in the chart for a bar under its number
 
 
 def short(n):
@@ -43,30 +56,36 @@ def short(n):
     return str(n) if n < 1000 else f"{n / 1000:.1f}k" if n < 9950 else f"{n / 1000:.0f}k"
 
 
-def chart_html(days):
-    peak = max([n for _, n in days] + [1])
-    # 316px is what is left for the bar under its number.
-    bars = "".join(
-        f'<div class="day"><div class="plot">{f"<b>{short(n)}</b><i style=height:{316 * n / peak:.0f}px></i>" if n else ""}</div>'
-        f"<span>{d.day}</span></div>" for d, n in days)
+def chart_html(days, total):
+    """The full height is every download the app has. A bar is the total up to that day, the bright part is that day."""
+    recent = sum(n for _, n in days)
+    scale = BAR / max(total, recent, 1)
+    so_far = max(total - recent, 0)
+    bars = ""
+    for d, n in days:
+        new = f"<b>{short(n)}</b><i style=height:{max(n * scale, 4):.1f}px></i>" if n else ""
+        old = f"<u style=height:{so_far * scale:.1f}px></u>" if so_far else ""
+        bars += f'<div class="day{" on" if n else ""}"><div class="plot">{new}{old}</div><span>{d.day}</span></div>'
+        so_far += n
     months = {}
     for d, _ in days:
-        months[(d.year, d.month)] = months.get((d.year, d.month), 0) + 1
-    first = {(d.year, d.month): d for d, _ in reversed(days)}
+        months.setdefault((d.year, d.month), []).append(d)
     # A month with a few days has no room for its full name.
-    names = "".join(f'<span style="flex:{n}">{first[m]:{"%B %Y" if n > 6 else "%b" if n > 1 else ""}}</span>' if n > 1
-                    else f'<span style="flex:{n}"></span>' for m, n in months.items())
-    return f'<div class="chart">{bars}</div><div class="months">{names}</div>'
+    names = "".join(f'<span style="flex:{len(m)}">{m[0]:{"%B %Y" if len(m) > 6 else "%b"}}</span>' if len(m) > 1
+                    else '<span style="flex:1"></span>' for m in months.values())
+    # Three digits are wider than a bar.
+    many = " many" if max(n for _, n in days) > 99 else ""
+    return f'<div class="chart{many}">{bars}</div><div class="months">{names}</div>'
 
 
 def countries_html(countries):
     total = sum(n for _, n in countries)
     if not total:
-        return '<div class="lands"><h3>No downloads yet</h3></div>'
-    top = "".join(f'<div class="land"><p>{html.escape(name)}</p><b>{n:,}</b><span>{100 * n / total:.0f}%</span></div>'
-                  for name, n in countries[:TOP_COUNTRIES])
-    of = f" of {len(countries)}" if len(countries) > TOP_COUNTRIES else ""
-    return f'<div class="lands"><h3>Top countries{of}, all time</h3><div class="list">{top}</div></div>'
+        return '<div class="lands title"><h3>No downloads yet</h3></div>'
+    top = "".join(f'<div class="land"><p>{html.escape(name)}</p><div><b>{n:,}</b>{100 * n / total:.0f}%</div>'
+                  f"<em><i style=width:{100 * n / total:.1f}%></i></em></div>" for name, n in countries[:TOP_COUNTRIES])
+    count = "1 country" if len(countries) == 1 else f"{len(countries)} countries"
+    return f'<div class="lands"><div class="title"><h3>Top countries</h3><span>{count} in total</span></div><div class="list">{top}</div></div>'
 
 
 def card_html(r):
@@ -76,8 +95,9 @@ def card_html(r):
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=block">
 <style>{CSS}</style><div class="top">{icon}
 <div class="name"><h2>{html.escape(r["name"])}</h2><p>{html.escape(r["summary"])}</p></div>
-<div class="nums"><div><b>{r["total"]:,}</b><span>total</span></div><div><b>{r["week"]:,}</b><span>last 7 days</span></div></div></div>
-{chart_html(r["days"])}{countries_html(r["countries"])}"""
+<div class="total"><b>{r["total"]:,}</b><span>download{"" if r["total"] == 1 else "s"}</span></div></div>
+<div class="middle"><div class="title"><h3>Last 30 days</h3><span class="key new">New that day</span><span class="key">Total so far</span><span class="week"><b>{r["week"]:,}</b> in the last 7 days</span></div>
+{chart_html(r["days"], r["total"])}</div>{countries_html(r["countries"])}"""
 
 
 def data_uri(png):
