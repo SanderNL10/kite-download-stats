@@ -43,15 +43,20 @@ jobs:
           MESSAGE_ID: ${{ vars.DOWNLOADS_MESSAGE_ID }}
   next:
     # GitHub's schedule skips runs, so each run starts the next one, even after a failed update.
-    # The environment's 60 minute wait timer sets the pace. It needs a public repo, so a private one must not loop.
+    # The environment's 50 minute wait timer costs no runner time. It needs a public repo, so a private one must not loop.
+    # The step then sleeps until the full hour, so the card changes at :00.
     needs: update
     if: ${{ !cancelled() && vars.MESSAGE_ID != '' && !github.event.repository.private }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 65
     environment: hourly
     permissions:
       actions: write
     steps:
-      - run: gh workflow run stats.yml -R "$GITHUB_REPOSITORY"
+      - run: |
+          past=$(( $(date +%s) % 3600 ))
+          # A late start just after the hour goes on at once instead of skipping that hour.
+          [ "$past" -lt 600 ] || sleep $(( 3600 - past ))
+          gh workflow run stats.yml -R "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}
