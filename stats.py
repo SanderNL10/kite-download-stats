@@ -13,11 +13,11 @@ from card import data_uri, render
 
 SF_USER = "sandernl10"
 # SourceForge lets anyone add this user to their project, so only these are ever posted. Add new apps here.
-APPS = {"relay", "passgen-win", "loft"}
+APPS = {"relay", "passgen-win", "loft", "squashly"}
 UA = "KiteStats/1.0"
 COMPONENTS_V2 = 1 << 15
 # SourceForge titles that are not just the app name.
-NAMES = {"loft": "Loft", "passgen-win": "PassGen"}
+NAMES = {"loft": "Loft", "passgen-win": "PassGen", "squashly": "Squashly"}
 
 
 def fetch(url, method="GET", body=None, content_type="application/json"):

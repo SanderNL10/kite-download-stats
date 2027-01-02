@@ -27,6 +27,7 @@ assert [short(n) for n in (7, 999, 1234, 9960, 25000)] == ["7", "999", "1.2k", "
 empty = {"total": 0, "downloads": []}
 assert "No downloads yet" in card_html({**rows[0], **summarize(empty, today)})
 assert app_name("loft", "File Manager - Loft") == "Loft"
+assert app_name("squashly", "Media Compressor - Squashly") == "Squashly"
 assert app_name("passgen-win", "PassGen Password Generator") == "PassGen"
 assert app_name("relay", "Relay - Auto Clicker & Macro Recorder") == "Relay"
 
